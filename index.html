@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cek Status KPM PKH - Google Sheets Online</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .status-badge {
+            font-size: 2.5rem;
+            line-height: 1.1;
+            font-weight: 800;
+            padding: 1.2rem;
+            border-radius: 1rem;
+            text-align: center;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            text-transform: uppercase;
+        }
+        .si-active { background-color: #059669; color: white; border: 6px solid #064e3b; }
+        .si-inactive { background-color: #dc2626; color: white; border: 6px solid #7f1d1d; }
+        .comp-card {
+            background: white;
+            border: 1px solid #e2e8f0;
+            padding: 0.75rem;
+            border-radius: 0.75rem;
+            text-align: center;
+        }
+        .comp-val {
+            font-weight: 800;
+            font-size: 1.25rem;
+            color: #1e40af;
+        }
+        .comp-label {
+            font-size: 0.65rem;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+        }
+        .loading-spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: #2563eb;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+
+    <header class="bg-blue-800 text-white py-6 px-4 shadow-lg mb-6">
+        <div class="max-w-4xl mx-auto text-center">
+            <h1 class="text-3xl font-extrabold mb-1 text-white">CEK STATUS KPM PKH</h1>
+            <p class="text-blue-100 opacity-90 text-sm italic">Data Real-time dari Google Sheets</p>
+        </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto px-4 pb-20">
+        
+        <div id="fileStatus" class="mb-4 text-center">
+            <div id="statusIndicator" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-yellow-100 text-yellow-800">
+                <span class="mr-2 animate-pulse">●</span> MENGHUBUNGKAN KE GSHEET...
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm p-6 mb-6 border border-slate-200">
+            <div class="flex flex-col md:flex-row gap-4">
+                <input type="text" id="searchInput" 
+                    placeholder="Masukkan NIK atau Nomor KK..." 
+                    class="flex-grow px-5 py-4 bg-slate-100 border-2 border-transparent focus:border-blue-500 focus:bg-white rounded-xl outline-none transition-all text-lg font-semibold tracking-wider">
+                <button onclick="performSearch()" 
+                    class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 rounded-xl font-bold text-lg shadow-md transition-all active:scale-95">
+                    CARI DATA
+                </button>
+            </div>
+        </div>
+
+        <!-- Area Loading -->
+        <div id="loading" class="hidden flex flex-col items-center justify-center py-12">
+            <div class="loading-spinner"></div>
+            <p class="mt-4 text-slate-600 font-medium">Mencari di database GSheet...</p>
+        </div>
+
+        <!-- Area Hasil -->
+        <div id="resultContainer" class="hidden">
+            <!-- Profil KPM -->
+            <div class="bg-white rounded-2xl shadow-md overflow-hidden border border-slate-200 mb-6">
+                <div class="bg-slate-800 text-white px-6 py-3 flex justify-between items-center">
+                    <h2 class="font-bold">PROFIL KPM</h2>
+                    <span class="bg-green-500 text-[10px] px-2 py-1 rounded">DITEMUKAN</span>
+                </div>
+                <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-4 text-slate-700">
+                    <div class="md:col-span-2">
+                        <p class="text-xs text-slate-400 uppercase font-bold">Nama KPM / Pengurus</p>
+                        <p id="resNama" class="text-2xl font-black text-slate-900 leading-tight">-</p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-400 uppercase font-bold">NIK</p>
+                        <p id="resNIK" class="text-lg font-bold text-slate-600">-</p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-400 uppercase font-bold">Nomor KK</p>
+                        <p id="resKK" class="text-lg font-bold text-slate-600">-</p>
+                    </div>
+                    <div class="md:col-span-2">
+                        <p class="text-xs text-slate-400 uppercase font-bold">Alamat Lengkap</p>
+                        <p id="resAlamat" class="font-medium">-</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Detail Komponen -->
+            <div class="mb-6">
+                <h3 class="font-bold text-slate-800 mb-3 px-1 flex items-center">
+                    <span class="bg-blue-100 text-blue-700 p-1 rounded mr-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+                        </svg>
+                    </span>
+                    RINCIAN KOMPONEN KELUARGA
+                </h3>
+                <div class="grid grid-cols-3 md:grid-cols-5 lg:grid-cols-10 gap-2">
+                    <div class="comp-card"><p class="comp-label">AK</p><p id="valAK" class="comp-val">0</p></div>
+                    <div class="comp-card"><p class="comp-label">Komp</p><p id="valKomp" class="comp-val">0</p></div>
+                    <div class="comp-card"><p class="comp-label">AUD</p><p id="valAUD" class="comp-val">0</p></div>
+                    <div class="comp-card"><p class="comp-label">SD</p><p id="valSD" class="comp-val">0</p></div>
+                    <div class="comp-card"><p class="comp-label">SMP</p><p id="valSMP" class="comp-val">0</p></div>
+                    <div class="comp-card"><p class="comp-label">SMA</p><p id="valSMA" class="comp-val">0</p></div>
+                    <div class="comp-card"><p class="comp-label">Disab</p><p id="valDisab" class="comp-val">0</p></div>
+                    <div class="comp-card"><p class="comp-label">Lansia</p><p id="valLansia" class="comp-val">0</p></div>
+                    <div class="comp-card"><p class="comp-label">Hamil</p><p id="valHamil" class="comp-val">0</p></div>
+                    <div class="comp-card"><p class="comp-label">Ham</p><p id="valHam" class="comp-val">0</p></div>
+                </div>
+            </div>
+
+            <!-- Status Badges -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                <div>
+                    <h3 class="text-center font-bold text-slate-700 mb-2 uppercase text-xs tracking-widest">Status PKH</h3>
+                    <div id="badgePKH" class="status-badge">-</div>
+                </div>
+                <div>
+                    <h3 class="text-center font-bold text-slate-700 mb-2 uppercase text-xs tracking-widest">Status Sembako</h3>
+                    <div id="badgeSembako" class="status-badge">-</div>
+                </div>
+            </div>
+
+            <!-- Nominal Bantuan -->
+            <div class="bg-indigo-900 rounded-2xl p-8 text-center text-white shadow-xl relative overflow-hidden">
+                <div class="absolute -right-4 -bottom-4 opacity-5 text-9xl">💰</div>
+                <p class="text-indigo-300 font-bold text-xs uppercase tracking-widest mb-1">Estimasi Bantuan</p>
+                <p id="resNominal" class="text-6xl font-black text-yellow-400 tracking-tighter">-</p>
+                <div class="mt-8 pt-6 border-t border-indigo-800 flex flex-wrap justify-center gap-x-12 gap-y-4 text-sm text-white">
+                    <div class="text-left">
+                        <p class="text-indigo-400 text-[10px] uppercase font-bold">Pendamping</p>
+                        <p id="resPendamping" class="font-bold text-white text-lg">-</p>
+                    </div>
+                    <div class="text-left">
+                        <p class="text-indigo-400 text-[10px] uppercase font-bold">Desa</p>
+                        <p id="resDesa" class="font-bold text-white text-lg">-</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="notFound" class="hidden text-center py-16 bg-white rounded-2xl border-2 border-dashed border-slate-200">
+            <h3 class="text-xl font-bold text-slate-800 text-black">Data Tidak Ditemukan</h3>
+            <p id="errorMsg" class="text-slate-500">NIK/KK tersebut tidak terdaftar dalam database.</p>
+        </div>
+
+    </main>
+
+    <script>
+        const SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT-5pd2eecqjB6q49WDNXfUnfM7SoRi7Ap__zHZo_RUXc3C5Bk9nCmQIyqxF6Qp7w9pqNGLukxXWhqm/pub?output=csv";
+        
+        let kpmData = [];
+
+        async function initData() {
+            const indicator = document.getElementById('statusIndicator');
+            try {
+                const response = await fetch(SHEET_URL);
+                if (!response.ok) throw new Error();
+                const text = await response.text();
+                kpmData = parseCSV(text);
+                
+                indicator.innerHTML = `<span class="mr-2">●</span> DATA GSHEET AKTIF (${kpmData.length} KPM)`;
+                indicator.className = "inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-green-100 text-green-800";
+            } catch (err) {
+                indicator.innerHTML = `<span class="mr-2">●</span> KONEKSI GSHEET TERPUTUS`;
+                indicator.className = "inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-red-100 text-red-800";
+            }
+        }
+
+        function parseCSV(text) {
+            const lines = text.split(/\r?\n/).filter(line => line.trim() !== "");
+            if (lines.length < 2) return [];
+            const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, '').toUpperCase());
+            
+            return lines.slice(1).map(line => {
+                let values = [];
+                let current = '';
+                let inQuotes = false;
+                for (let char of line) {
+                    if (char === '"') inQuotes = !inQuotes;
+                    else if (char === ',' && !inQuotes) {
+                        values.push(current.trim().replace(/^"|"$/g, ''));
+                        current = '';
+                    } else current += char;
+                }
+                values.push(current.trim().replace(/^"|"$/g, ''));
+                let obj = {};
+                headers.forEach((header, i) => { obj[header] = values[i] || ""; });
+                return obj;
+            });
+        }
+
+        function cleanNumber(s) {
+            return String(s || "").replace(/\D/g, '').trim();
+        }
+
+        function performSearch() {
+            const input = document.getElementById('searchInput').value.trim();
+            const inputClean = cleanNumber(input);
+            if (!input) return;
+
+            document.getElementById('loading').classList.remove('hidden');
+            document.getElementById('resultContainer').classList.add('hidden');
+            document.getElementById('notFound').classList.add('hidden');
+
+            setTimeout(() => {
+                const found = kpmData.find(item => {
+                    const dbNik = cleanNumber(item.NIK);
+                    const dbKk = cleanNumber(item.NOKK);
+                    const dbNama = (item.NAMA || item.PENGURUS || "").toLowerCase();
+                    if (inputClean.length >= 15) return dbNik === inputClean || dbKk === inputClean;
+                    return dbNama.includes(input.toLowerCase());
+                });
+
+                document.getElementById('loading').classList.add('hidden');
+                if (found) {
+                    renderResult(found);
+                    document.getElementById('resultContainer').classList.remove('hidden');
+                    document.getElementById('resultContainer').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                } else {
+                    document.getElementById('notFound').classList.remove('hidden');
+                }
+            }, 300);
+        }
+
+        function renderResult(d) {
+            document.getElementById('resNama').innerText = d.NAMA || d.PENGURUS || "-";
+            document.getElementById('resKK').innerText = d.NOKK || "-";
+            document.getElementById('resNIK').innerText = d.NIK || "-";
+            document.getElementById('resAlamat').innerText = d['ALAMAT LENGKAP'] || d['ALAMAT KTP'] || "-";
+            document.getElementById('resNominal').innerText = d.NOMINAL || "Rp 0";
+            document.getElementById('resPendamping').innerText = d.PENDAMPING || "-";
+            document.getElementById('resDesa').innerText = d.DESA || d['NAMA DESA'] || "-";
+
+            // Update Komponen (AK, KOMPONEN, AUD, SD, SMP, SMA, ADISABILITAS, LANSIA, HAMIL, HAM)
+            document.getElementById('valAK').innerText = d.AK || "0";
+            document.getElementById('valKomp').innerText = d.KOMPONEN || "0";
+            document.getElementById('valAUD').innerText = d.AUD || "0";
+            document.getElementById('valSD').innerText = d.SD || "0";
+            document.getElementById('valSMP').innerText = d.SMP || "0";
+            document.getElementById('valSMA').innerText = d.SMA || "0";
+            document.getElementById('valDisab').innerText = d.ADISABILITAS || d.DISABILITAS || "0";
+            document.getElementById('valLansia').innerText = d.LANSIA || "0";
+            document.getElementById('valHamil').innerText = d.HAMIL || "0";
+            document.getElementById('valHam').innerText = d.HAM || "0";
+
+            const pkh = (d['KET PKH'] || "BELUM SI").toUpperCase();
+            const sembako = (d['KET SEMBAKO'] || "BELUM SI").toUpperCase();
+            const bPkh = document.getElementById('badgePKH');
+            const bSembako = document.getElementById('badgeSembako');
+            
+            bPkh.innerText = pkh;
+            bSembako.innerText = sembako;
+
+            const isOk = (t) => ["SI", "SUDAH", "CAIR", "BERHASIL"].some(key => t.includes(key));
+            bPkh.className = `status-badge ${isOk(pkh) ? 'si-active' : 'si-inactive'}`;
+            bSembako.className = `status-badge ${isOk(sembako) ? 'si-active' : 'si-inactive'}`;
+        }
+
+        document.getElementById('searchInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') performSearch();
+        });
+
+        window.onload = initData;
+    </script>
+</body>
+</html>
